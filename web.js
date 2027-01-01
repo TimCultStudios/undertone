@@ -76,7 +76,7 @@
     send: { where: async (_, name) => ({ id: name, name }), put: (name, _, wav) => file(name, wav), show() {} },
     words: (t) => { // Claude's own apps never give a page the microphone, so the way out is the page's own address.
       if (t && window.claude) t = t.replace('Allow the microphone for this page, next to its address', 'Claude keeps the microphone from this page. Open timcultstudios.github.io/undertone in Chrome or Safari');
-      return touch && t ? t.replace(/^Hold space to talk$/, 'Hold to talk').replace(/\b(H|h)old space\b/g, '$1old the button').replace(/^Drag a block to move it.*$/, 'Tap a block to pick it, then drag it, or drag its ends. Swipe to look around').replace('Hum a line, or describe', 'Describe').replace('Humming and typing still work', 'Typing still works').replace(/press space/gi, 'press the button') : t; },
+      return touch && t ? t.replace(/^Hold space to talk$/, 'Hold to talk').replace(/\b(H|h)old space\b/g, '$1old the button').replace(/^Drag a block to move it.*$/, 'Tap a block to pick it, then drag it, or drag its ends. Swipe to look around').replace('Hum a line, or describe', 'Describe').replace('Humming and typing still work', 'Typing still works').replace(/press space/gi, 'press the button').replace(/holding space/g, 'holding the button') : t; },
   };
   if (touch) { document.documentElement.dataset.touch = 'yes'; sound('playback'); }
   addEventListener('DOMContentLoaded', () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = window.undertone.words(w.currentNode.data); });
