@@ -1,0 +1,29 @@
+/* Only the web version. What a browser cannot do is not shown. */
+html { overscroll-behavior: none; } .bar, #sing, #fix, #find { display: none !important; } [data-nosave] #send { display: none; }
+#about { display: none; font-size: 14px; } [data-blank='yes'][data-ready='yes'] #about { display: block; } [data-book='open'] #about, [data-view='time'] #about { display: none !important; }
+main { height: auto; min-height: 148px; padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+#listen { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; } button, #plate { -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+/* Between a phone and a wide window the words sit above the buttons, not squeezed beside them. */
+.tries { flex-wrap: wrap; gap: 0 16px; } .tries .quiet { white-space: nowrap; }
+@media (max-width: 1180px) { main { background: linear-gradient(transparent, var(--ground) 36px); padding-top: 28px; } }
+@media (min-width: 861px) and (max-width: 1180px) { main { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 12px; padding-bottom: 20px; } #note, #type { flex: none; } h1 { -webkit-line-clamp: 1; font-size: 28px; } nav .text:first-of-type { margin-left: 0; } }
+@media (max-width: 860px) { main { height: auto; min-height: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
+/* What floats above the buttons stops where they start, however many lines the words take. */
+@media (max-width: 1180px) { aside, #piece, #board { bottom: calc(var(--foot, 220px) - 12px) !important; } .s { bottom: calc(var(--foot, 220px) + 8px); } }
+main { bottom: var(--keys, 0px); }
+/* A phone: one big button to hold, under a thumb. */
+@media (max-width: 640px) {
+  main { padding: 28px 16px max(10px, env(safe-area-inset-bottom)); gap: 10px; } #note, #type { padding-right: 0; flex: none; } h1 { -webkit-line-clamp: 2; } #note p { margin-top: 4px; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } #listen { position: static; grid-column: span 3; height: 64px; min-width: 0; justify-content: center; font-size: 18px; } #play { width: 100%; height: 64px; background: var(--wash); } #play svg { width: 28px; height: 28px; }
+  nav .text { padding: 0; font-size: 15px; } .quiet { min-height: 40px; }
+  aside { inset: max(12px, env(safe-area-inset-top)) 12px auto; width: auto; z-index: 4; } #piece { inset: max(12px, env(safe-area-inset-top)) 52px auto 12px; width: auto; } #edge { top: max(12px, env(safe-area-inset-top)); }
+  #board { --names: 116px; inset: max(8px, env(safe-area-inset-top)) 8px auto; } #board header { padding: 4px 4px 4px 12px; gap: 2px; } .lane { height: 84px; } .lane .name { grid-template-columns: repeat(3, 1fr); padding: 4px 2px 2px 8px; } .name > :first-child { grid-column: 1 / -1; } .name b { font-size: 14px; } .name input { display: none; } .name .icon { width: 100%; height: 40px; } #view { padding-left: 2px; } #view button { padding: 0 6px; }
+  [data-view='time'] nav { grid-template-columns: repeat(5, 1fr); } [data-view='time'] #listen { grid-column: span 4; } [data-view='time'] h1 { -webkit-line-clamp: 1; }
+  body:has(aside:not([hidden])) :is(.tries, #about) { display: none !important; }
+  [data-view='time'] #edge { display: none; } [data-book='open'] #board { right: 8px; }
+}
+/* Fingers need more room than a pointer. A block is picked with a tap before it will drag, so a swipe still scrolls. */
+@media (pointer: coarse) {
+  #parts .icon { width: 44px; height: 44px; } #parts input, aside input[type='range'] { height: 36px; } ::-webkit-slider-thumb, #parts input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+  .clip { touch-action: pan-x pan-y; } .clip[aria-pressed='true'] { touch-action: none; } .clip:not([aria-pressed='true']) .grip { display: none; } .grip { width: 24px; } .chips button, #pages button { min-height: 44px; } #ruler { touch-action: none; height: 36px; } #view button { height: 32px; } .lane { scroll-margin-top: 36px; } .pace button { min-width: 40px; min-height: 40px; }
+}

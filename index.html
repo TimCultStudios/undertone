@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#48301f">
+<title>Undertone</title>
+<meta name="claude:search" content="A music maker played by describing sounds. Hold space and say, hum or type a sound in plain words and it is added as one part, then arrange the parts on a timeline. It starts blank and silent, on a warm brown page with a plate of sand that moves with the music. Voice to music, music sketchpad.">
+<meta name="description" content="Describe a sound and hear it. A music maker you talk to.">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./web.css"><script src="./web.js"></script><script type="module" src="./app.js"></script>
+</head>
+<body data-ready="no" data-blank="yes" data-playing="no" data-listening="no" data-voice="off">
+<div class="bar" aria-hidden="true"></div>
+<canvas id="plate" aria-label="A plate of sand that settles into the shape of the chord. Drag up for lighter, right for more movement"></canvas>
+<div class="edges" aria-hidden="true"><span class="n">Lighter</span><span class="s">Darker</span><span class="w">Stiller</span><span class="e">Moving</span></div>
+<section id="piece" aria-label="Sounds in this piece" hidden><div id="pace" class="pace" role="group" aria-label="Speed"><button class="icon" aria-label="Slower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><label><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Beats a minute" value="0"> BPM</label><button class="icon" aria-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div><ul id="parts"></ul></section>
+<section id="board" aria-label="Timeline" hidden>
+  <header>
+    <input id="title" type="text" aria-label="Name of this session" autocomplete="off" spellcheck="false" maxlength="60">
+    <p><b id="where">0:00</b> of <span id="length">0:00</span></p>
+    <div id="pace2" class="pace" role="group" aria-label="Speed under the play line"><button class="icon" aria-label="Slower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><label><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Beats a minute" value="0"> BPM</label><button class="icon" aria-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
+    <div id="tools" data-on="no" role="group" aria-label="Chosen block"><button id="edit" class="text">Edit</button><button id="split" class="text">Split</button><button id="again" class="text" title="Duplicate (⌘D)">Repeat</button><button id="reword" class="text" hidden>Words</button><button id="drop" class="text">Remove</button></div>
+    <div class="zoom"><button id="wider" class="icon" aria-label="Show more of the piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10.5a6 6 0 1 0 12 0 6 6 0 1 0-12 0M15 15l5 5M8 10.5h5"/></svg></button><button id="closer" class="icon" aria-label="Look closer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10.5a6 6 0 1 0 12 0 6 6 0 1 0-12 0M15 15l5 5M8 10.5h5M10.5 8v5"/></svg></button></div>
+    <button id="done" class="text">Done</button>
+  </header>
+  <div id="lanes"><div class="sheet"><div id="ruler"><div id="view" role="group" aria-label="Measure the timeline in"><button data-view="minutes" aria-pressed="true">Minutes</button><button data-view="bars" aria-pressed="false">Bars</button></div><div id="ticks" aria-hidden="true"></div></div><div id="rows"></div><i id="now" aria-hidden="true"></i></div><p id="empty" hidden>Nothing left here. Go back a step, or hold space and describe a sound.</p></div>
+</section>
+<main>
+  <section id="note" aria-live="polite">
+    <h1 id="heard">Describe a sound</h1>
+    <p><span id="did">Hold space and say what you want to hear. Take your time, and let go when you’re done</span> <button id="fix" class="quiet" hidden>Open settings</button><button id="find" class="quiet" hidden>Show the file</button></p>
+    <p class="tries"><button class="quiet" data-try>a soft low cello</button><button class="quiet" data-try>some chords, kind of disco</button><button class="quiet" data-try>a hi-hat on every second beat</button></p>
+    <p id="about">Your browser turns your words into text, and Chrome does that through Google. The music is made and kept in this browser.</p>
+  </section>
+  <form id="type" hidden><label for="typed">Describe a sound, or a change</label><input id="typed" type="text" autocomplete="off" spellcheck="false" maxlength="400"></form>
+  <nav aria-label="Song">
+    <button id="listen" class="main" aria-pressed="false" disabled><i aria-hidden="true"></i><span id="listenText">Tuning up</span></button>
+    <button id="play" class="icon" aria-label="Play" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p1" d="M8 5.5v13l10-6.5z"/><path class="p2" d="M8.5 6v12M15.5 6v12"/></svg></button>
+    <button id="undo" class="text" disabled>Go back</button>
+    <button id="keep" class="text" disabled>Keep this</button>
+    <button id="send" class="text" disabled>Export</button>
+    <button id="write" class="text">Type</button>
+    <button id="time" class="text" disabled>Timeline</button>
+    <button id="shelf" class="text" aria-expanded="false" aria-controls="panel">Saved</button>
+    <button id="fresh" class="text">Start blank</button>
+  </nav>
+</main>
+<dialog id="export" aria-labelledby="exportName">
+  <header><h2 id="exportName">Export</h2><button id="shutExport" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <button data-send="song"><b>Whole song</b><span>Best quality, as a WAV</span></button>
+  <button data-send="small"><b>Whole song, small file</b><span>Easy to send to someone, as an M4A</span></button>
+  <button data-send="sounds"><b>Each sound on its own</b><span id="exportCount"></span></button>
+</dialog>
+<aside id="panel" aria-label="Saved" hidden>
+  <header><h2>Sessions</h2><button id="close" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <p id="sessionsNone">Nothing here yet. Everything you make is saved as you go, and opens again on a timeline.</p><ul id="sessions"></ul>
+  <h2>Recordings</h2>
+  <p id="keptNone">Nothing kept yet. The last five minutes are always on tape, so you can keep something after it happens.</p><ul id="kept"></ul>
+</aside>
+<div id="edge"><button id="tab" aria-expanded="false" aria-controls="book" disabled>Dictionary</button><button id="sing" aria-expanded="false" aria-controls="vocals" disabled>Vocals</button></div>
+<aside id="book" aria-label="Dictionary" hidden>
+  <header><div id="pages" role="group" aria-label="What to look through"><button data-page="sounds" class="text" aria-pressed="true">Sounds</button><button data-page="ideas" class="text" aria-pressed="false">Ideas</button></div><button id="shutBook" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <input id="look" type="text" aria-label="Look up a sound or a feeling" placeholder="Look up a sound or a feeling" autocomplete="off" spellcheck="false" maxlength="40">
+  <div id="entries"></div><p id="unknown" hidden>Nothing by that name. Hold space and describe it in your own words.</p>
+</aside>
+<aside id="vocals" aria-label="Vocals" hidden>
+  <header><h2>Vocals</h2><button id="shutVocals" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <textarea id="lyric" rows="3" maxlength="400" aria-label="The words" placeholder="Hold space and say the words, or type them" autocomplete="off" spellcheck="false"></textarea>
+  <div id="voices"><h2 id="real">Natural voices</h2><div role="group" aria-labelledby="real"></div><h2 id="whose">Other voices</h2><div role="group" aria-labelledby="whose"></div></div>
+  <label>Accent <select id="accent"></select></label>
+  <footer><button id="addVocal" class="main">Add to the song</button><button id="hearVocal" class="text">Hear it</button><button id="another" class="text" hidden>Start another</button></footer>
+</aside>
+<aside id="shape" aria-labelledby="shapeName" hidden>
+  <header><h2 id="shapeName"></h2><button id="shutShape" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <div id="scope" class="chips two" role="group" aria-label="What to change" hidden><button value="one">This block</button><button value="every">Every block</button></div>
+  <button id="wordsOf" class="text" hidden>Words and voice</button>
+  <div id="slides"></div>
+  <h2 id="drumsName">Each drum</h2><div id="drums"></div>
+  <h2 id="waysName">How it plays</h2><div id="ways" class="chips" role="group" aria-labelledby="waysName"></div>
+  <h2 id="pacesName">Speed</h2><div id="paces" class="chips" role="group" aria-labelledby="pacesName"></div>
+  <label id="swapRow">Sound <select id="swap"></select></label>
+  <button id="turn" class="text">Try another pattern</button>
+  <footer><button id="alone" class="text" aria-pressed="false">Hear it on its own</button><button id="back" class="text">Put it back</button></footer>
+</aside>
+</body>
+</html>
