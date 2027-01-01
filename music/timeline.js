@@ -1,5 +1,5 @@
 // A session laid out over time: one lane for each part, and a clip for every stretch in which it sounded one way.
-// Pure. Places are whole bars, so anything moved still lands in time. Nobody has to know that; the screen shows minutes.
+// Pure. Places are counted in bars and always fall on a beat, so anything moved still lands in time. The chords and the song itself turn on whole bars.
 import { FILLS, arrange, labelOf, natural, tonal, ways } from './arrange.js';
 import { keyOf, on } from './joins.js';
 import { clamp, mod } from './theory.js';
@@ -7,7 +7,9 @@ import { enters } from './vocal.js';
 
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b), songOf = ({ parts, count, last, gone, ...song }) => song, tidy = ({ off, ...p }) => ({ ...p, off: false });
 // Who sits where in the mix goes by who came first, so a block sounds the same whichever row it is on.
-const bySeat = (a, b) => (a.sow ?? a.n ?? 0) - (b.sow ?? b.n ?? 0), byTime = (a, b) => a.from - b.from, grow = (line) => ({ ...line, end: Math.max(1, ...line.clips.map((c) => c.to)) });
+const bySeat = (a, b) => (a.sow ?? a.n ?? 0) - (b.sow ?? b.n ?? 0), byTime = (a, b) => a.from - b.from, grow = (line) => ({ ...line, end: Math.max(1, ...line.clips.map((c) => Math.ceil(c.to - 1e-6))) });
+// The same place is always the same number, whichever way it was reached. 420 divides evenly by every count of beats up to seven.
+const neat = (x) => Math.round(x * 420) / 420;
 let made = 0; const uid = () => `c${Date.now().toString(36)}${(made++).toString(36)}`;
 // The same tempo throughout unless she changed it. A song that never had one takes the one it was playing at.
 const paced = (s) => ({ ...s, bpm: s.bpm ?? natural(s) });
@@ -23,6 +25,11 @@ export function fromHistory(events, seconds, about = {}) {
   if (songs.length) songs[0].at = 0; return settle(grow({ v: 1, ...about, songs, lanes, clips, last: null }));
 }
 const songAt = (line, bar) => (line.songs.findLast((s) => s.at <= bar) || line.songs[0]).song;
+export const beatsAt = (line, bar) => songAt(line, bar).beats || 4;
+// The nearest beat.
+export const snap = (line, bar) => { bar = Math.max(0, bar); const n = Math.floor(bar + 1e-6), B = beatsAt(line, n); return neat(n + Math.round((bar - n) * B) / B); };
+// How far something at `from` really goes when it is pushed by `by`, and a block carried that far with all it holds.
+const far = (line, from, by) => neat(snap(line, from + by) - from), slid = (c, d) => ({ ...c, from: neat(c.from + d), to: neat(c.to + d), at: neat(c.at + d), head: neat(c.head + d) });
 export function stateAt(line, bar) {
   const parts = line.lanes.flatMap((l) => { const c = line.clips.find((x) => x.lane === l.id && x.from <= bar && x.to > bar); return c ? [{ ...c.part, off: l.off }] : []; });
   return { ...songAt(line, bar), parts: parts.sort(bySeat), count: Math.max(0, ...line.clips.map((c) => c.part.n || 0)), last: parts.some((p) => p.id === line.last) ? line.last : parts.at(-1)?.id ?? null };
@@ -54,7 +61,7 @@ function tunes(line, bar) {
   const from = {}; for (const c of line.clips) { if (!c.part.melody || c.from > bar || c.to <= bar) continue; let f = c; for (let p; (p = line.clips.find((x) => x.lane === c.lane && x.to === f.from)) && same(p.part.melody?.notes, c.part.melody.notes); ) f = p; from[c.lane] = f.from; } return from;
 }
 // What is playing in a bar, and its place.
-export const placeAt = (line, bar) => { const n = clamp(Math.floor(bar + 1e-6), 0, line.end - 1), p = points(line).findLast((x) => x.bar <= n); return { plan: p.plan, place: { n, origin: p.origin, at: p.at, sec: secAt(line, n) } }; };
+export const placeAt = (line, bar) => { bar = clamp(bar, 0, line.end - 1e-3); const n = Math.floor(bar + 1e-6), p = points(line).findLast((x) => x.bar <= bar + 1e-6); return { plan: p.plan, place: { n, origin: p.origin, at: p.at, sec: secAt(line, n) } }; };
 
 const maps = new WeakMap();
 function map(line) {
@@ -73,38 +80,38 @@ function lay(clips, clip) {
   return [...out, clip].sort(byTime);
 }
 const of = (line, id) => line.clips.find((c) => c.id === id), put = (line, clip) => grow({ ...line, clips: lay(line.clips, clip) });
-export function move(line, id, by) { const c = of(line, id); if (!c) return line; const d = Math.max(-c.from, Math.round(by)); return d ? put(line, { ...c, from: c.from + d, to: c.to + d, at: c.at + d, head: c.head + d }) : line; }
+export function move(line, id, by) { const c = of(line, id); if (!c) return line; const d = far(line, c.from, by); return d ? put(line, slid(c, d)) : line; }
 // Up or down as well: onto a row that is there and has room, or onto a new one put after the row named (null is the very top).
-export const room = (line, id, lane, by = 0) => { const c = of(line, id), d = Math.max(-c.from, Math.round(by)); return !line.clips.some((x) => x.lane === lane && x.id !== id && x.from < c.to + d && x.to > c.from + d); };
+export const room = (line, id, lane, by = 0) => { const c = of(line, id), n = slid(c, far(line, c.from, by)); return !line.clips.some((x) => x.lane === lane && x.id !== id && x.from < n.to && x.to > n.from); };
 export function shift(line, id, by, to) {
-  const c = of(line, id); if (!c || !to || to.lane === c.lane) return move(line, id, by); const d = Math.max(-c.from, Math.round(by)), i = line.lanes.findIndex((l) => l.id === c.lane), from = line.lanes[i], alone = !line.clips.some((x) => x.lane === c.lane && x.id !== id); let lanes = line.lanes, lane = to.lane, part = c.part;
+  const c = of(line, id); if (!c || !to || to.lane === c.lane) return move(line, id, by); const d = far(line, c.from, by), i = line.lanes.findIndex((l) => l.id === c.lane), from = line.lanes[i], alone = !line.clips.some((x) => x.lane === c.lane && x.id !== id); let lanes = line.lanes, lane = to.lane, part = c.part;
   if (lane && !(lanes.some((l) => l.id === lane) && room(line, id, lane, by))) return line;
   if (!lane) {
     const k = to.after == null ? 0 : lanes.findIndex((l) => l.id === to.after) + 1; if (alone) { const rest = lanes.filter((l) => l !== from), n = k > i ? k - 1 : k; return move(n === i ? line : { ...line, lanes: [...rest.slice(0, n), from, ...rest.slice(n)] }, id, by); }
     const n = Math.max(0, ...line.clips.map((x) => x.part.n || 0)) + 1; lane = `p${n}`; part = { ...part, n, sow: part.sow ?? part.n }; lanes = [...lanes.slice(0, k), { id: lane, off: from.off }, ...lanes.slice(k)];
   }
-  const clips = [...line.clips.filter((x) => x !== c), { ...c, lane, part: { ...part, id: lane }, from: c.from + d, to: c.to + d, at: c.at + d, head: c.head + d }].sort(byTime);
+  const clips = [...line.clips.filter((x) => x !== c), { ...slid(c, d), lane, part: { ...part, id: lane } }].sort(byTime);
   return grow({ ...line, lanes: lanes.filter((l) => clips.some((x) => x.lane === l.id)), clips, last: line.last === c.lane && alone ? lane : line.last });
 }
-export function trim(line, id, side, bar) { const c = of(line, id); if (!c) return line; bar = Math.round(bar); const n = side === 'from' ? { ...c, from: clamp(bar, 0, c.to - 1) } : { ...c, to: Math.max(c.from + 1, bar) }; return n.from === c.from && n.to === c.to ? line : put(line, { ...n, head: Math.min(c.head, n.from) }); }
-export function split(line, id, bar) { const c = of(line, id); bar = Math.round(bar); return !c || bar <= c.from || bar >= c.to ? line : { ...line, clips: [...line.clips.filter((x) => x !== c), { ...c, to: bar }, { ...c, id: uid(), from: bar }].sort(byTime) }; }
-export function repeat(line, id) { const c = of(line, id); const d = c && c.to - c.from; return c ? put(line, { ...c, id: uid(), from: c.to, to: c.to + d, at: c.at + d, head: c.head + d }) : line; }
+export function trim(line, id, side, bar) { const c = of(line, id); if (!c) return line; bar = snap(line, bar); const beat = 1 / beatsAt(line, side === 'from' ? c.to - 0.01 : c.from), n = side === 'from' ? { ...c, from: clamp(bar, 0, neat(c.to - beat)) } : { ...c, to: Math.max(neat(c.from + beat), bar) }; return n.from === c.from && n.to === c.to ? line : put(line, { ...n, head: Math.min(c.head, n.from) }); }
+export function split(line, id, bar) { const c = of(line, id); bar = snap(line, bar); return !c || bar <= c.from || bar >= c.to ? line : { ...line, clips: [...line.clips.filter((x) => x !== c), { ...c, to: bar }, { ...c, id: uid(), from: bar }].sort(byTime) }; }
+export function repeat(line, id) { const c = of(line, id); const d = c && c.to - c.from; return c ? put(line, { ...slid(c, d), id: uid() }) : line; }
 export function drop(line, id) { const clips = line.clips.filter((c) => c.id !== id), lanes = line.lanes.filter((l) => clips.some((c) => c.lane === l.id)); return grow({ ...line, clips, lanes }); }
 // Several blocks at once. They keep their places next to each other, whatever is done with them.
 export const dropAll = (line, ids) => [...ids].reduce((l, id) => drop(l, id), line);
 export function moveAll(line, ids, by) {
-  const M = line.clips.filter((c) => ids.has(c.id)), d = M.length ? Math.max(-Math.min(...M.map((c) => c.from)), Math.round(by)) : 0; if (!d) return line;
-  return grow({ ...line, clips: M.reduce((out, c) => lay(out, { ...c, from: c.from + d, to: c.to + d, at: c.at + d, head: c.head + d }), line.clips.filter((c) => !ids.has(c.id))) });
+  const M = line.clips.filter((c) => ids.has(c.id)), d = M.length ? far(line, Math.min(...M.map((c) => c.from)), by) : 0; if (!d) return line;
+  return grow({ ...line, clips: M.reduce((out, c) => lay(out, slid(c, d)), line.clips.filter((c) => !ids.has(c.id))) });
 }
 // What was copied, and putting it down from a bar. Each block goes in its own row where there is room, and in a new row under it where there is not,
 // so nothing already there is covered. `fresh` always makes new rows, for copying whole rows.
 export const copy = (line, ids) => { const clips = line.clips.filter((c) => ids.has(c.id)); return clips.length ? { clips, lanes: line.lanes.filter((l) => clips.some((c) => c.lane === l.id)), from: Math.min(...clips.map((c) => c.from)), to: Math.max(...clips.map((c) => c.to)) } : null; };
 export function paste(line, set, bar, fresh = false) {
-  const d = Math.max(0, Math.round(bar)) - set.from, lanes = [...line.lanes], clips = [...line.clips], ids = new Set(); let n = Math.max(0, ...line.clips.map((c) => c.part.n || 0));
+  const d = neat(snap(line, bar) - set.from), lanes = [...line.lanes], clips = [...line.clips], ids = new Set(); let n = Math.max(0, ...line.clips.map((c) => c.part.n || 0));
   for (const l of set.lanes) {
-    const own = set.clips.filter((c) => c.lane === l.id), i = lanes.findIndex((x) => x.id === l.id), fits = !fresh && i >= 0 && line.clips.some((c) => c.lane === l.id && c.part.kind === own[0].part.kind) && !own.some((c) => line.clips.some((x) => x.lane === l.id && x.from < c.to + d && x.to > c.from + d)); let lane = l.id, num = null;
+    const own = set.clips.filter((c) => c.lane === l.id), i = lanes.findIndex((x) => x.id === l.id), fits = !fresh && i >= 0 && line.clips.some((c) => c.lane === l.id && c.part.kind === own[0].part.kind) && !own.some((c) => line.clips.some((x) => x.lane === l.id && x.from < neat(c.to + d) && x.to > neat(c.from + d))); let lane = l.id, num = null;
     if (!fits) { num = ++n; lane = `p${num}`; lanes.splice(i < 0 ? lanes.length : i + 1, 0, { id: lane, off: l.off }); }
-    for (const c of own) { const id = uid(); ids.add(id); clips.push({ ...c, id, lane, from: c.from + d, to: c.to + d, at: c.at + d, head: c.head + d, part: fits ? c.part : { ...c.part, id: lane, n: num, sow: c.part.sow ?? c.part.n } }); }
+    for (const c of own) { const id = uid(); ids.add(id); clips.push({ ...slid(c, d), id, lane, part: fits ? c.part : { ...c.part, id: lane, n: num, sow: c.part.sow ?? c.part.n } }); }
   }
   return { line: grow({ ...line, lanes, clips: clips.sort(byTime) }), ids };
 }
@@ -117,13 +124,13 @@ export const edit = (line, lane, clip, patch) => ({ ...line, clips: line.clips.m
 
 // Something said, hummed or changed at a place on the timeline: only the difference goes in, and only from there on.
 export function splice(line, bar, was, next) {
-  bar = Math.max(0, Math.round(bar)); line = settle(line); let out = line; const song = songOf(paced(next)), A = arrange(was), Z = arrange(next);
+  bar = snap(line, bar); line = settle(line); const whole = Math.floor(bar); let out = line; const song = songOf(paced(next)), A = arrange(was), Z = arrange(next);
   // New chords are counted from here, and whatever comes after them keeps the count it had. The first thing with a note in it starts on the first chord.
-  const turn = keyOf(A) !== keyOf(Z) || A.beats !== Z.beats, then = turn && line.songs.find((s) => s.at > bar)?.at; if (turn || (!line.clips.some((c) => tonal(c.part)) && on(Z).some(tonal))) { const now = [{ at: bar, from: bar }]; if (then) now.push({ at: then, from: rootAt(line, then) }); out = { ...out, roots: [...line.roots.filter((r) => !now.some((n) => n.at === r.at)), ...now].sort((a, b) => a.at - b.at) }; }
+  const turn = keyOf(A) !== keyOf(Z) || A.beats !== Z.beats, then = turn && line.songs.find((s) => s.at > whole)?.at; if (turn || (!line.clips.some((c) => tonal(c.part)) && on(Z).some(tonal))) { const now = [{ at: whole, from: whole }]; if (then) now.push({ at: then, from: rootAt(line, then) }); out = { ...out, roots: [...line.roots.filter((r) => !now.some((n) => n.at === r.at)), ...now].sort((a, b) => a.at - b.at) }; }
   // New words start at the first one and a riser starts to rise where it is put. A new pattern falls in with the count of the song.
   const count = (q) => ({ at: q.kind === 'vocal' || q.kind === 'air' || q.melody ? bar : q.inst === 'riser' ? bar - 2 : rootAt(out, bar), head: bar }), anew = (p, q) => !p || p.kind !== q.kind || p.lyric !== q.lyric || (FILLS[q.inst] && p.inst !== q.inst) || !same(p.melody?.notes, q.melody?.notes);
-  const fit = (q, fresh) => (q.kind === 'vocal' && fresh ? { ...tidy(q), into: mod(bar - rootAt(out, bar), Z.bars) } : tidy(q));
-  if (!same(songOf(paced(was)), song)) { const songs = out.songs.filter((s) => s.at !== bar); out = { ...out, songs: [...songs, { at: bar, song }].sort((a, b) => a.at - b.at) }; if (bar > 0 && !out.songs.some((s) => s.at === 0)) out.songs[0] = { ...out.songs[0], at: 0 }; }
+  const fit = (q, fresh) => (q.kind === 'vocal' && fresh ? { ...tidy(q), into: mod(whole - rootAt(out, bar), Z.bars) } : tidy(q));
+  if (!same(songOf(paced(was)), song)) { const songs = out.songs.filter((s) => s.at !== whole); out = { ...out, songs: [...songs, { at: whole, song }].sort((a, b) => a.at - b.at) }; if (whole > 0 && !out.songs.some((s) => s.at === 0)) out.songs[0] = { ...out.songs[0], at: 0 }; }
   const before = new Map(was.parts.map((p) => [p.id, p])), after = new Map(next.parts.map((p) => [p.id, p])), here = (id) => out.clips.find((c) => c.lane === id && c.from <= bar && c.to > bar);
   for (const [id, p] of before) { const q = after.get(id); if (q && !(q.off && !p.off)) continue; const c = here(id); if (c) { out = c.from < bar ? { ...out, clips: out.clips.map((x) => (x === c ? { ...c, to: bar } : x)) } : drop(out, c.id); } }
   for (const [id, q] of after) {

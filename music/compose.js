@@ -21,7 +21,22 @@ export function composeBar(plan, bar) { return plan.parts.flatMap((p) => p.on > 
 
 // `song` is the bar the chords are counted by. A part on a timeline has its own count as well, which the rest of it goes by.
 export function writePart(plan, p, song) {
-  const own = song + (p.lag || 0), bar = own < 0 ? own + 240 * Math.ceil(-own / 240) : own;
+  const own = song + (p.lag || 0), whole = Math.round(own), B = plan.beats; if (Math.abs(own - whole) < 1e-6) return inBar(plan, p, song, whole); if (p.kind === 'air') return [];
+  // A block slid by a beat or two: its own bars lie across the bars of the song, so each bar of the song holds the end of one and the start of the next.
+  const k = Math.floor(own), into = (own - k) * B;
+  if (p.kind === 'vocal') return [[k, -into], [k + 1, B - into]].flatMap(([n, by]) => inBar(plan, p, song, n).map((e) => ({ ...e, t: Math.max(0, by), from: e.from - Math.min(0, by), d: by < 0 ? B + by : B - by })));
+  // A sound that only turns with the chords still turns with them.
+  if (tied(plan, p)) return inBar(plan, p, song, k);
+  const turns = p.kind === 'inst' && !p.melody && plan.chords.length > 1 && chordAt(plan, song + 1).start;
+  return [[k, -into], [k + 1, B - into]].flatMap(([n, by]) => inBar(plan, p, song, n).map((e) => ({ ...e, t: e.t + by }))).filter((e) => e.t >= -0.03 && e.t < B - 0.03).map((e) => (turns && e.t + e.d > B + 0.25 ? { ...e, d: B + 0.05 - e.t } : e));
+}
+const tied = (plan, p) => {
+  if (p.kind !== 'inst' || p.steps) return false; const slow = p.pace <= -1, how = p.comp || (!p.pace && STYLES[p.style]?.bass);
+  return p.play === 'chords' ? slow && !COMPS[p.comp] : p.play === 'low' ? !(p.pace >= 1) && (slow || p.inst === 'sub') && !BASSLINES[how] && !['walk', 'octaves', 'round'].includes(how) : p.play === 'swell' || p.play === 'long' || !WAYS[p.play];
+};
+// One bar of a part: `own` is which bar of its own it is, `song` the bar of the song whose chord it is heard over.
+function inBar(plan, p, song, own) {
+  const bar = own < 0 ? own + 240 * Math.ceil(-own / 240) : own;
   if (p.kind === 'air') return [];
   // Words are sung in one breath from end to end, so each bar is a slice of the same recording.
   if (p.kind === 'vocal') { const s = scoreOf(plan, p), B = plan.beats; return [{ part: p.id, role: p.role, inst: 'sing', key: s.key, from: mod(own, s.bars) * B, t: 0, d: B, m: 60, v: 0.9 }]; }

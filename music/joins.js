@@ -14,7 +14,7 @@ export function redone(old, plan, moved, tune) { const before = new Map(old ? ol
 export function carried(view, m, b, cut, redo) {
   const out = [], head = new Map(view.parts.map((p) => [p.id, p.head])), bring = (e, s, k) => {
     // A block that opens part of the way up a riser comes in at that height. Nothing from before the block was there is brought along.
-    if (e.fit) { const h = head.get(e.part); if (h != null && m - k >= h && redo.has(e.part) && s < cut - 0.03 && s + e.d > cut + 0.05) out.push({ ...e, b: cut, d: s + e.d - cut, skip: cut - s, full: e.d }); return; }
+    if (e.fit) { const h = head.get(e.part); if (h != null && m - k + (s - b + k * view.beats) / view.beats >= h - 0.01 && redo.has(e.part) && s < cut - 0.03 && s + e.d > cut + 0.05) out.push({ ...e, b: cut, d: s + e.d - cut, skip: cut - s, full: e.d }); return; }
     if (k > back) return;
     if (e.inst === 'sing') { if (redo.has(e.part) && s < cut - 0.03 && s + e.d > cut + 0.05) out.push({ ...e, b: cut, d: s + e.d - cut, from: e.from + cut - s }); return; } if (redo.has(e.part) && !e.drum && s < cut - 0.03 && s + e.d > cut + 0.4) out.push({ ...e, b: cut + ((s % 0.1) + 0.1) % 0.1 * 0.3, d: s + e.d - cut, swell: e.swell && Math.min(e.swell, 0.3), own: null, curve: null, slice: null, inst: e.inst === 'voice' ? null : e.inst }); };
   const back = Math.min(chordAt(view, m).into, m), far = view.parts.some((p) => p.head != null && redo.has(p.id) && p.kind === 'beat') ? Math.ceil(8 / view.beats) : 0; for (let k = Math.max(back, far); k > 0; k--) for (const e of composeBar(view, m - k)) bring(e, b - k * view.beats + e.t, k);

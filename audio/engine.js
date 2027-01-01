@@ -79,9 +79,11 @@ export class Engine {
   // On a timeline each bar has a place: `n` its number, `b` its beat, `origin` the bar the chords count from and `at`
   // the bar each part counts from. So a bar sounds the same wherever play began. Live, there is no place: it counts from now.
   start(plan, at = this.ctx.currentTime + 0.06, place = null) {
-    this.plan = plan; this.clock = { b: 0, t: at, spb: 60 / plan.bpm }; this.bar = { n: place?.n ?? 0, b: 0 }; this.origin = place?.origin ?? 0; this.at = place?.at || null; this.seen = null; this.mel.clear(); this.master.port.postMessage({ again: true }); this.queue = []; this.marks = []; this.playing = true; this.bank.calm = !this.offline;
-    const g = this.fade.gain; g.cancelScheduledValues(0); g.setValueAtTime(this.offline ? 1 : Math.max(0.0001, g.value), this.ctx.currentTime); g.setTargetAtTime(1, this.ctx.currentTime, 0.05); this.mixTo(plan, true); this.airs(plan, at, place?.sec);
-    if (place) this.queue.push(...carried(this.view(plan), place.n - place.origin, 0, 0, new Set(on(plan).map((p) => p.id))));
+    this.plan = plan; this.clock = { b: 0, t: at, spb: 60 / plan.bpm }; const b = Math.min(0, place?.b ?? 0); this.bar = { n: place?.n ?? 0, b }; this.origin = place?.origin ?? 0; this.at = place?.at || null; this.seen = null; this.mel.clear(); this.master.port.postMessage({ again: true }); this.queue = []; this.marks = []; this.playing = true; this.bank.calm = !this.offline;
+    const g = this.fade.gain; g.cancelScheduledValues(0); g.setValueAtTime(this.offline ? 1 : Math.max(0.0001, g.value), this.ctx.currentTime); g.setTargetAtTime(1, this.ctx.currentTime, 0.05); this.mixTo(plan, true); this.airs(plan, at, place && place.sec - b * this.clock.spb);
+    if (place) this.queue.push(...carried(this.view(plan), place.n - place.origin, b, 0, new Set(on(plan).map((p) => p.id))));
+    // Started part of the way through a bar: only what is left of it is played.
+    if (b < 0) { this.write(plan, place.n, b, -0.03); this.bar = { n: place.n + 1, b: b + plan.beats, was: b }; }
     if (!this.offline) { clearInterval(this.timer); this.timer = setInterval(() => this.tick(), 20); this.tick(); }
   }
   stop() { if (!this.playing) return; this.playing = false; clearInterval(this.timer); const t = this.ctx.currentTime; this.fade.gain.cancelScheduledValues(t); this.fade.gain.setTargetAtTime(0, t, 0.35); for (const v of this.voices) this.end(v, t + 0.2, 0.6); this.queue = []; this.later = null; this.bank.calm = false; for (const a of this.air.values()) this.end(a, t, 0.5); this.air.clear(); }
@@ -89,7 +91,7 @@ export class Engine {
   nextBar() { const now = this.beatAt(this.ctx.currentTime + 0.06); let b = this.bar.b; while (b - this.plan.beats > now) b -= this.plan.beats; return b; }
   write(plan, n, b, from = -1) {
     for (const e of composeBar(this.view(plan), n - this.origin)) if (b + e.t >= from) this.queue.push({ ...e, b: b + e.t });
-    const c = chordAt(plan, n - this.origin), sings = on(plan).find(tonal); if (sings && (c.start || from >= 0)) this.marks.push({ t: this.timeAt(Math.max(b, from)), chord: c.chord, notes: voicings(plan, 60, 4)[c.i], key: plan.key, mode: plan.mode });
+    const c = chordAt(plan, n - this.origin), sings = on(plan).find(tonal); if (sings && (c.start || from > -1)) this.marks.push({ t: this.timeAt(Math.max(b, from)), chord: c.chord, notes: voicings(plan, 60, 4)[c.i], key: plan.key, mode: plan.mode });
     this.queue.sort((x, y) => x.b - y.b);
   }
   view(plan) { if (this.seen?.plan !== plan || this.seen.origin !== this.origin) this.seen = { plan, origin: this.origin, out: this.rel(plan) }; return this.seen.out; }
